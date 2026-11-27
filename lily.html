@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Для тебя</title>
+<style>
+  body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #050508;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: monospace;
+  }
+  canvas {
+    display: block;
+  }
+  #text {
+    position: absolute;
+    bottom: 8%;
+    color: rgba(255, 220, 235, 0.85);
+    font-size: 18px;
+    letter-spacing: 2px;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 2s ease-in;
+    pointer-events: none;
+    text-shadow: 0 0 10px rgba(255, 105, 180, 0.6);
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="text">Для тебя ✨</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let width, height;
+
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const chars = ['*', '+', '.', '·', '✦', '~'];
+const stars = Array.from({length: 120}, () => ({
+  x: Math.random() * width,
+  y: Math.random() * height,
+  size: Math.random() * 1.5 + 0.5,
+  alpha: Math.random(),
+  speed: Math.random() * 0.02 + 0.005
+}));
+
+const lilies = [
+  { angle: -0.35, len: 0.42, r: 245, g: 210, b: 80,  scale: 0.9,  delay: 20 },
+  { angle: 0.32,  len: 0.45, r: 235, g: 95,  b: 165, scale: 0.95, delay: 35 },
+  { angle: -0.15, len: 0.55, r: 215, g: 45,  b: 55,  scale: 1.05, delay: 10 },
+  { angle: 0.16,  len: 0.52, r: 245, g: 240, b: 235, scale: 1.0,  delay: 25 },
+  { angle: -0.02, len: 0.62, r: 255, g: 135, b: 145, scale: 1.15, delay: 0 },
+  { angle: -0.25, len: 0.34, r: 255, g: 175, b: 195, scale: 0.85, delay: 45 },
+  { angle: 0.24,  len: 0.36, r: 255, g: 225, b: 185, scale: 0.85, delay: 50 }
+];
+
+let frame = 0;
+
+function drawTextChar(char, x, y, r, g, b, alpha) {
+  ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  ctx.fillText(char, x, y);
+}
+
+function drawLilyHead(cx, cy, lily, bloomProgress) {
+  const petalCount = 6;
+  const maxR = Math.min(width, height) * 0.11 * lily.scale * bloomProgress;
+
+  for (let p = 0; p < petalCount; p++) {
+    const baseAngle = (p * Math.PI * 2) / petalCount + (p % 2 === 0 ? 0.1 : -0.1);
+    for (let r = 4; r < maxR; r += 4.5) {
+      const spread = Math.sin((r / maxR) * Math.PI) * (maxR * 0.32);
+      for (let w = -spread; w <= spread; w += 4.5) {
+        const px = cx + Math.cos(baseAngle) * r - Math.sin(baseAngle) * w;
+        const py = cy + Math.sin(baseAngle) * r + Math.cos(baseAngle) * w;
+
+        const shade = 1 - (r / maxR) * 0.35;
+        const cr = Math.min(255, Math.floor(lily.r * shade + (1 - shade) * 80));
+        const cg = Math.min(255, Math.floor(lily.g * shade));
+        const cb = Math.min(255, Math.floor(lily.b * shade));
+
+        const char = chars[(Math.floor(r + w + p)) % chars.length];
+        drawTextChar(char, px, py, cr, cg, cb, bloomProgress);
+      }
+    }
+  }
+  if (bloomProgress > 0.5) {
+    for (let s = 0; s < 5; s++) {
+      const sa = (s * Math.PI * 2) / 5 + 0.3;
+      const sx = cx + Math.cos(sa) * (maxR * 0.28);
+      const sy = cy + Math.sin(sa) * (maxR * 0.28);
+      drawTextChar('•', sx, sy, 255, 220, 100, bloomProgress);
+    }
+  }
+}
+
+function animate() {
+  ctx.fillStyle = 'rgba(5, 5, 8, 0.35)';
+  ctx.fillRect(0, 0, width, height);
+  ctx.font = '10px monospace';
+
+  stars.forEach(s => {
+    s.alpha += s.speed;
+    if (s.alpha > 1 || s.alpha < 0.1) s.speed *= -1;
+    ctx.fillStyle = `rgba(255, 255, 255, ${Math.abs(s.alpha) * 0.7})`;
+    ctx.fillRect(s.x, s.y, s.size, s.size);
+  });
+
+  const baseX = width / 2;
+  const baseY = height * 0.88;
+  const maxH = height * 0.65;
+
+  lilies.forEach(lily => {
+    const localFrame = Math.max(0, frame - lily.delay);
+    const stemProgress = Math.min(1, localFrame / 90);
+    const bloomProgress = Math.max(0, Math.min(1, (localFrame - 75) / 70));
+
+    const targetLen = maxH * lily.len;
+    const currentLen = targetLen * stemProgress;
+    const steps = Math.floor(currentLen / 4);
+
+    let tipX = baseX;
+    let tipY = baseY;
+
+    for (let i = 0; i < steps; i++) {
+      const t = i / (targetLen / 4);
+      const curve = Math.sin(t * Math.PI * 0.6) * (lily.angle * width * 0.45);
+      tipX = baseX + curve;
+      tipY = baseY - i * 4;
+
+      drawTextChar('|', tipX, tipY, 75, 155, 75, 0.9);
+      drawTextChar('/', tipX - 2, tipY, 55, 125, 55, 0.6);
+
+      if (i > 15 && i % 22 === 0 && t < 0.75) {
+        const dir = (i % 44 === 0) ? 1 : -1;
+        for (let l = 1; l < 10; l++) {
+          const lx = tipX + dir * l * 3.5;
+          const ly = tipY - Math.sin((l / 10) * Math.PI) * 8;
+          drawTextChar('~', lx, ly, 85, 175, 85, 0.85);
+        }
+      }
+    }
+
+    if (bloomProgress > 0) {
+      drawLilyHead(tipX, tipY, lily, bloomProgress);
+    }
+  });
+
+  if (frame === 140) {
+    document.getElementById('text').style.opacity = 1;
+  }
+
+  frame++;
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
