@@ -2,20 +2,27 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Love Heart</title>
 <style>
-  body {
+  * {
+    box-sizing: border-box;
     margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
     background-color: #000000;
     overflow: hidden;
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
   }
   canvas {
     display: block;
+    width: 100vw;
+    height: 100vh;
   }
 </style>
 </head>
@@ -36,12 +43,11 @@ const phrases = [
 
 let width, height, items = [];
 let startTime = Date.now();
-let heartPolygon = [];
-const TOTAL_BUILD_DURATION = 9000; // Общая длительность появления по кругу (9 секунд)
+const TOTAL_BUILD_DURATION = 9000;
 
 function buildHeartPolygon(scaleX, scaleY) {
   const poly = [];
-  const steps = 200;
+  const steps = 240;
   for (let i = 0; i < steps; i++) {
     const t = (i / steps) * Math.PI * 2;
     const x = 16 * Math.pow(Math.sin(t), 3);
@@ -64,46 +70,71 @@ function isPointInPolygon(px, py, poly) {
 }
 
 function initHeart() {
-  width = canvas.width = window.innerWidth;
-  height = canvas.height = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  width = window.innerWidth;
+  height = window.innerHeight;
+  
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
   items = [];
   startTime = Date.now();
 
   const isMobile = width < 600;
-  const colWidth = isMobile ? 54 : 82;
-  const rowHeight = isMobile ? 13 : 18;
+  
+  // На телефоне делаем сердце крупнее по ширине (94% экрана) и чуть вытянутым по высоте
+  const scaleX = isMobile ? (width * 0.47) / 16 : Math.min(width, height) * 0.44 / 16;
+  const scaleY = isMobile ? scaleX * 1.15 : scaleX;
 
-  const scale = Math.min(width * 0.45 / 16, height * 0.44 / 16);
-  heartPolygon = buildHeartPolygon(scale, scale);
+  const heartPolygon = buildHeartPolygon(scaleX, scaleY);
 
-  const cols = Math.floor((17 * scale * 2) / colWidth);
-  const rows = Math.floor((18 * scale * 2) / rowHeight);
+  // Ровно 7 колонок на телефоне (9 на ПК) с безопасными отступами
+  const numCols = isMobile ? 7 : 9;
+  const colWidth = (16 * scaleX * 2) / numCols;
+  const rowHeight = isMobile ? 15 : 20;
+
+  const cols = Math.floor((16 * scaleX * 2) / colWidth);
+  const rows = Math.floor((17 * scaleY * 2) / rowHeight);
 
   for (let c = -cols / 2; c <= cols / 2; c++) {
     for (let r = -rows / 2; r <= rows / 2; r++) {
       const px = c * colWidth;
       const py = r * rowHeight;
 
-      const margin = colWidth * 0.35;
+      const margin = colWidth * 0.36;
       if (
         isPointInPolygon(px, py, heartPolygon) &&
         isPointInPolygon(px - margin, py, heartPolygon) &&
         isPointInPolygon(px + margin, py, heartPolygon)
       ) {
         const text = phrases[Math.floor(Math.random() * phrases.length)];
-        const baseFontSize = isMobile ? 7.5 : 10.5;
-        const size = baseFontSize + Math.floor(Math.random() * 3);
+        let fontSize = isMobile ? 9.5 : 12.5;
 
-        // Вычисляем угол по часовой стрелке, начиная с верхней центральной точки (12 часов)
-        // Центр смещен немного вверх (py + 2 * scale), чтобы вращение шло ровно из середины сердца
-        let angle = Math.atan2(px, -(py + 2 * scale));
+        // Измеряем точную ширину фразы и уменьшаем шрифт, если она шире 88% колонки
+        ctx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, Arial, sans-serif`;
+        const maxAllowedWidth = colWidth * 0.88;
+        let measuredWidth = ctx.measureText(text).width;
+
+        while (measuredWidth > maxAllowedWidth && fontSize > 5.5) {
+          fontSize -= 0.5;
+          ctx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, Arial, sans-serif`;
+          measuredWidth = ctx.measureText(text).width;
+        }
+
+        // Небольшая случайная вариация только для коротких слов, которые влезают с запасом
+        if (measuredWidth < maxAllowedWidth * 0.72) {
+          fontSize += Math.random() * 1.5;
+        }
+
+        let angle = Math.atan2(px, -(py + 2 * scaleY));
         if (angle < 0) angle += Math.PI * 2;
 
         items.push({
           relX: px,
           relY: py,
           text: text,
-          size: size,
+          size: fontSize,
           angle: angle,
           delay: 0,
           alpha: 0
@@ -112,10 +143,8 @@ function initHeart() {
     }
   }
 
-  // Сортируем все фразы по углу (по часовой стрелке)
   items.sort((a, b) => a.angle - b.angle);
 
-  // Распределяем задержку появления равномерно на всю длительность (9 секунд)
   for (let i = 0; i < items.length; i++) {
     items[i].delay = (i / items.length) * TOTAL_BUILD_DURATION;
   }
@@ -139,16 +168,15 @@ function animate() {
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (elapsed > item.delay) {
-      // Плавное проявление каждой фразы
       if (item.alpha < 1) item.alpha += 0.025;
 
       const x = width / 2 + item.relX * pulse;
-      const y = (height / 2 - height * 0.03) + item.relY * pulse;
+      const y = (height / 2 - height * 0.02) + item.relY * pulse;
 
-      ctx.font = `bold ${item.size}px Arial, sans-serif`;
-      ctx.shadowColor = 'rgba(255, 20, 60, 0.65)';
+      ctx.font = `bold ${item.size}px -apple-system, BlinkMacSystemFont, Arial, sans-serif`;
+      ctx.shadowColor = 'rgba(255, 20, 60, 0.7)';
       ctx.shadowBlur = 4;
-      ctx.fillStyle = `rgba(255, 30, 65, ${item.alpha})`;
+      ctx.fillStyle = `rgba(255, 35, 70, ${item.alpha})`;
       ctx.fillText(item.text, x, y);
     }
   }
